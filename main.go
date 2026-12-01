@@ -436,30 +436,34 @@ func withResumedSession(ctx context.Context, client *copilot.Client, sessionID s
 
 func newQuotaCmd(client *copilot.Client) *cobra.Command {
 	return &cobra.Command{
-		Use:   "quota",
-		Short: "Show AI Credits allowance and Copilot SDK quota signals",
-		Run: func(cmd *cobra.Command, args []string) {
-			showQuota(cmd.Context(), client, outputFormat)
+		Use:           "quota",
+		Short:         "Show AI Credits allowance and Copilot SDK quota signals",
+		SilenceErrors: true,
+		SilenceUsage:  true,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return showQuota(cmd.Context(), client, outputFormat)
 		},
 	}
 }
 
-func showQuota(ctx context.Context, client *copilot.Client, format string) {
+func showQuota(ctx context.Context, client *copilot.Client, format string) error {
 	quota, err := client.RPC.Account.GetQuota(ctx, nil)
 	if err != nil {
-		log.Printf("Error fetching quota: %v", err)
-		return
+		return fmt.Errorf("fetching quota: %w", err)
 	}
 
 	if format == "yaml" {
-		emitYAML(quota)
-		return
+		return printYAML(quota)
 	}
 	var tokenBasedBilling *bool
 	if uiVersion == uiVersionNew {
 		tokenBasedBilling = currentTokenBasedBilling(ctx, client)
 	}
+	renderQuotaTable(quota, tokenBasedBilling)
+	return nil
+}
 
+func renderQuotaTable(quota *rpc.AccountGetQuotaResult, tokenBasedBilling *bool) {
 	header := []string{"Metric", "Included", "Used", "Overage", "Usage %"}
 	table := render.CreateTable(header, []int{1, 2, 3, 4}, false, false, tableMode)
 
